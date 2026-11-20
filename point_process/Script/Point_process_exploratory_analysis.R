@@ -124,7 +124,7 @@ print(paste("There is",nrow(Random_PP),"that don't refute the CSR for",
             Random_PP$STN[1],
             Random_PP$STN[2],
             Random_PP$STN[3],
-            sep=" "))
+            sep=" ")) # 129 193 222
 
 
 # ACP ####

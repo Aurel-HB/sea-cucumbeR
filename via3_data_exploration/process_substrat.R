@@ -2,9 +2,9 @@
 # the objective is to create a dataframe that compile substrate and merge with 
 # sea cucumber observation
 
-#############
-#load packages
-#############
+### ### ### ### ###
+#load packages ####
+### ### ### ### ###
 library(here)
 library(sf)
 library(spatstat)
@@ -12,10 +12,11 @@ library(dplyr)
 library(ggplot2)
 library(ggspatial)
 library(XML)
+library(stringr)
 
-#############
-#load data
-#############
+### ### ### ### ###
+#load data ####
+### ### ### ### ###
 ici <- paste(here(),"/via3_data_exploration/Data/substrat/", sep="")
 
 #load the data
@@ -31,12 +32,12 @@ for (i in 1:length(myxls)){
 
 data <- raw.data
 
-#############
-#prepare data
-#############
+### ### ### ### ### 
+#prepare data ####
+### ### ### ### ###
 
 # filter only the substrate annotations 
-data <- data[grep("substrat",data$metadata),]
+data <- data %>% filter(spatial_coordinates == "[]")
 
 time_start <- c()
 time_stop <- c()
@@ -71,6 +72,8 @@ substrat <- c()
 for (variable in 1:length(data$metadata)) {
   test <- data$metadata[variable]
   test <- substr(test,start = 7, stop = 16)
+  test <- str_sub(string = test, start = -5, end = -3)
+  
   substrat <- c(substrat,test)
 }
 
@@ -78,7 +81,7 @@ data <- data.frame(data, substrat)
 
 
 #############
-data <- data[,7:10]
+data <- data[,c(7,9,10)]
 
 saveRDS(data,
         paste(ici,
@@ -90,22 +93,22 @@ data_substrate <- readRDS(paste(
   "data_substrat_2025.rds",
   sep=""))
 
-###########################
-# convert time in distance
-###########################
+### ### ### ### ### ### ### ### ###
+# convert time in distance ####
+### ### ### ### ### ### ### ### ###
 HOLOTVSPM2025 <- readRDS(paste(here(),
                                "/comparing_biomass_method/Data/03_HOLOTVSPM2025_summary.rds",
                                sep=""))
 data_substrate$y_start <- NA
-data_substrate$y_stop <- NA
+#data_substrate$y_stop <- NA
 for (stn in unique(data_substrate$station)){
   stn_info <- HOLOTVSPM2025 %>% filter(STN==as.character(stn))
   substrat_station <- data_substrate %>% filter(station==stn)
   for(segment in 1:nrow(substrat_station)){
     substrat_station$y_start[segment] <- substrat_station$time_start[
       segment]*stn_info$haul_distance[1]/stn_info$haul_duration[1]
-    substrat_station$y_stop[segment] <- substrat_station$time_stop[
-      segment]*stn_info$haul_distance[1]/stn_info$haul_duration[1]
+    #substrat_station$y_stop[segment] <- substrat_station$time_stop[
+    #  segment]*stn_info$haul_distance[1]/stn_info$haul_duration[1]
   }
   data_substrate[grep(stn,data_substrate$station),] <- substrat_station
   rm(stn_info,substrat_station)
@@ -116,9 +119,9 @@ saveRDS(data_substrate,
               "data_substrat_2025.rds",
               sep=""))
 
-#############################################################
-#associate the substrate with the sea cucumbers annotations
-#############################################################
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+#Associate the substrate with the sea cucumbers annotations####
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 data_position <- readRDS(paste(
   here(),"/via3_data_exploration/Data/processed/data_position_2025.rds",
   sep=""))
@@ -130,15 +133,21 @@ for (stn in unique(data_substrate$station)){
   substrat_station$time_start[grep(min(substrat_station$time_start),
                         substrat_station$time_start)] <- trunc(
                           min(substrat_station$time_start))
+  substrat_station <- rbind(substrat_station,
+                            data.frame(
+                              time_start = substrat_station$time_start[1]+600,
+                              station = substrat_station$station[1],
+                              substrat = NA,
+                              y_start = NA
+                            ))
   
   for (annot in 1:nrow(data_temporary)){
     annot_time <- data_temporary$time[annot]
-    for (segment in 1:nrow(substrat_station)){
-      if (substrat_station$time_start[segment]<annot_time &&
-          annot_time < substrat_station$time_stop[segment]){
-        data_temporary$substrate[annot] <- substrat_station$substrat[segment]
-      }
+    segment = 1
+    while (annot_time > substrat_station$time_start[segment]) {
+      segment = segment + 1
     }
+    data_temporary$substrate[annot] <- substrat_station$substrat[segment-1]
   }
   data_position$substrate[
     grep(stn,data_position$station)] <- data_temporary$substrate
@@ -149,3 +158,9 @@ saveRDS(data_position,
         paste(ici,
               "data_position_substrat.rds",
               sep=""))
+
+
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+#Create raster to be used as covariate in point process ####
+### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
+
