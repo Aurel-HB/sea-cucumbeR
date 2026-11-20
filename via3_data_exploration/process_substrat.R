@@ -159,8 +159,61 @@ saveRDS(data_position,
               "data_position_substrat.rds",
               sep=""))
 
+data_position_substrat <- readRDS(paste(
+  ici,
+  "data_position_substrat.rds",
+  sep=""))
+
 
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 #Create raster to be used as covariate in point process ####
 ### ### ### ### ### ### ### ### ### ### ### ### ### ### ### ###
 
+list_PPP <- readRDS(paste(
+  here(),
+  "/via3_data_exploration/Data/processed/list_PPP_tuyau_2025.rds",
+  sep=""
+))
+
+list_substrate <- list()
+width <- 1.5
+for (stn in unique(data_substrate$station)){
+  sub <- data_substrate %>% filter(station==stn)
+  X <- list_PPP[[as.character(stn)]]
+  W <- X$window
+  length <- W$yrange[2]
+  
+  # Substrate as a tessellation 
+  sub <- sub[order(sub$y_start), ]
+  breaks <- c(sub$y_start, length)              # band limits, last = window top
+  breaks[1] <- W$yrange[1]
+  
+  ## Rectangular tessellation: one tile per band (option not necessary)
+  #tes <- tess(xgrid = c(0, width), ygrid = breaks)
+  ## Tiles get default names; label them with the substrate
+  ## (tile order follows y increasing)
+  #tilenames(tes) <- sub$substrat
+  #tiles_id <- tilenames(tes)
+  #cat("Tile order:", tiles_id, "\n")             # check ordering once
+  
+  # Convert to a factor-valued pixel image
+  substrate_fac <- factor(sub$substrat, levels = unique(sub$substrat))
+  
+  substrate_fun <- function(x, y) {
+    idx <- findInterval(y, breaks, all.inside = TRUE)
+    substrate_fac[idx]
+  }
+  
+  substrate_im <- as.im(substrate_fun, W = W, eps = 0.1)   # eps = pixel size; smaller = finer
+  #plot(substrate_im, main = "Substrate")
+  #plot(X, add = TRUE, pch = 16, cols = "black")
+  
+  list_substrate[[as.character(stn)]] <- substrate_im
+}
+
+saveRDS(
+  list_substrate,
+  paste(ici,
+        "list_substrate_2025.rds",
+        sep="")
+)
