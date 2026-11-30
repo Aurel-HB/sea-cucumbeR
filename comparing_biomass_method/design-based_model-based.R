@@ -11,6 +11,7 @@ library(ggspatial)
 library(boot)
 library(sdmTMB)
 library(INLA)
+#library(fmesher)
 library(RColorBrewer)
 library(XML)
 library(scales)
@@ -224,6 +225,21 @@ mesh_inla <- INLA::inla.mesh.2d(
   max.edge = c(3*1.852, 20*1.852), # inner and outer max triangle lengths
 ) # 1.852 is the distance in meter of a mile nautic
 
+# Mesh with INLA was deprecated in fmesher so this is the new code:
+#bnd <- fm_nonconvex_hull(cbind(grid_proj$X, grid_proj$Y),
+#                                 convex = -0.04, method = "fm", format = "fm")
+#bnd2 =  fm_nonconvex_hull(cbind(grid_proj$X, grid_proj$Y),
+#                                 convex = -0.15, method = "fm", format = "fm")
+#
+#mesh_inla <- fm_mesh_2d(
+#  loc = as.matrix(as.data.frame(grid_proj)[,c(1,2)]),
+#  boundary = list(bnd,bnd2),
+#  cutoff = 1.852, # minimum triangle edge length
+#  max.edge = c(3*1.852, 20*1.852), # inner and outer max triangle lengths
+#) # 1.852 is the distance in meter of a mile nautic
+#
+# as the result is not exactly the same, the author has kept the old version
+
 mesh_2021 <- make_mesh(data_estimate %>% filter(year==2021),
                        c("X", "Y"), mesh = mesh_inla)
 mesh_2022 <- make_mesh(data_estimate %>% filter(year==2022),
@@ -423,3 +439,29 @@ ggplot(map_predict, aes(X, Y, fill = est_se/est)) +
 TAC_boostrap <- (1.5/100)*(compare_biomass$lwr[8])
 # the 5e percentile is replaced by lwr
 TAC_model <- (1.5/100)*(compare_biomass$lwr[9])
+
+###-###-###-###-###-###-### - ###
+# Appendix 1 Spatiotemporal ####
+###-###-###-###-###-###-### - ###
+
+# The grid have to be replicated for each year
+spatiotemp_grid_proj <- data.frame()
+for (i in c(2021,2022,2023,2025)){
+  data <- grid_proj
+  data$year <- i
+  spatiotemp_grid_proj <- rbind(
+    spatiotemp_grid_proj,
+    data
+  )
+}
+rm(data)
+
+# creation of the mesh with R-INLA
+mesh_tot <- make_mesh(data_estimate,
+                       c("X", "Y"), mesh = mesh_inla)
+
+
+
+###-###-###-###-###-###-### - ###
+# Appendix 2  ####
+###-###-###-###-###-###-### - ###
