@@ -456,11 +456,66 @@ for (i in c(2021,2022,2023,2025)){
 }
 rm(data)
 
-# creation of the mesh with R-INLA
+# creation of the mesh
 mesh_tot <- make_mesh(data_estimate,
                        c("X", "Y"), mesh = mesh_inla)
 
+# Write and fit the model
+fit_tot <- sdmTMB(
+  density.t_km2 ~ 1 + as.factor(year),
+  data = data_estimate,
+  mesh = mesh_tot,
+  family = Gamma(link = "log"),
+  spatial = "on",
+  time = "year",
+  spatiotemporal = "IID")
 
+# check and validate the model
+sanity(fit_tot)
+
+# check quantile residuals
+data_estimate$resids <- residuals(fit_tot) 
+# randomized quantile residuals
+qqnorm(data_estimate$resids)
+qqline(data_estimate$resids)
+
+# check residual pattern
+ggplot(data_estimate, aes(X, Y, col = resids)) +
+  scale_colour_gradient2() +
+  geom_point() +
+  facet_wrap(~year, nrow=1)+
+  coord_fixed()
+
+# extract the biomass estimation
+predictions <- predict(fit_tot, newdata = spatiotemp_grid_proj, 
+                       return_tmb_object = TRUE,
+                       se_fit = TRUE)
+index_tot <- get_index(predictions, area = 0.25, bias_correct = TRUE)
+
+# compare biomass between spatial and spatiotemporal model
+compare_models <- compare_biomass
+
+for (i in 1:nrow(compare_models)){
+  if (!is.na(compare_models$methods[i])){
+    if (compare_models$methods[i] == "Design"){
+      data <- index_tot %>% filter(year == compare_models$date[i])
+      compare_models$biomass[i] <- data$est
+      compare_models$lwr[i] <- data$lwr
+      compare_models$upr[i] <- data$upr
+      compare_models$methods[i] <- "Spatiotemporal"
+    }
+    if (compare_models$methods[i] == "Model"){
+      compare_models$methods[i] <- "Spatial"
+    }
+  }
+}
+rm(data)
+
+ggplot(compare_models,aes(x = date, y = biomass,colour = methods))+
+  geom_point(show.legend = T)+
+  geom_errorbar(aes( ymin = lwr, ymax = upr), width = 0.2,show.legend = F)+
+  labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
+  theme_bw()
 
 ###-###-###-###-###-###-### - ###
 # Appendix 2  ####
