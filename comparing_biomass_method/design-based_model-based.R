@@ -37,7 +37,7 @@ data_holotv <-
   st_join(calcul_area,data_holotv) # to get intersection of points and poly
 
 # convert abundance in biomass
-data_holotv$biomass <- data_holotv$abun*0.4
+data_holotv$biomass <- data_holotv$abun*0.4 # mean weight
 data_holotv$density.t_km2 <- (data_holotv$biomass/1000)/(data_holotv$area/1e6)
 
 # convert distance from meter to kilometer
@@ -53,9 +53,9 @@ grid_proj <- as.data.frame(grid_proj)[,1:2]
 # extract the surface of the study area
 stock_surface <- as.numeric(st_area(calcul_area)/1e6)
 
-###-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-###-### - ###
 # Show survey sampling design ####
-###-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-###-### - ###
 #import the ZEE limitation
 zee <- st_read(dsn=paste(here(),"/SIG/SIG_Data", sep=""), layer = "eez")
 zee <- st_transform(zee, crs = 4467)
@@ -112,9 +112,9 @@ maps_tracks <- ggplot()+
                          width = unit(0.5, "cm"))
 
 
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 # Design-based estimation ####
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 
 ## the arithmetic mean ####
 bio_tot <- function(donnees, indices) {
@@ -206,9 +206,9 @@ assign( paste("histo_boot",year,sep = "_"),
 
 
 
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 # Model-based estimation ####
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 
 ## creation of the mesh with R-INLA ####
 #using the grid of the area
@@ -319,9 +319,9 @@ for (i in 1:4){
 mod_result$`_sdmTMB_time`<-c(2021,2022,2023,2025)
 
 
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 # Show result of biomass ####
-###-###-###-###-###-###-###-###
+###-###-###-###-###-###-### - ###
 compare_biomass <- data.frame(
   date = c(2021,2021.2,2022,2022.2,2023,2023.2,2024,2025,2025.2),
   methods = c(rep(c("Design","Model"),3),NA,c("Design","Model")),
@@ -416,9 +416,9 @@ ggplot(map_predict, aes(X, Y, fill = est_se/est)) +
   labs(fill = "CV")+
   theme(aspect.ratio = 3)
 
-###-###-###-###-###-###
+###-###-###-###-### - ###
 # TAC 2025 calculation ####
-###-###-###-###-###-###
+###-###-###-###-### - ###
 # TAC 1.5% of the 5e percentile biomass distribution for the model-based
 TAC_boostrap <- (1.5/100)*(compare_biomass$lwr[8])
 # the 5e percentile is replaced by lwr
