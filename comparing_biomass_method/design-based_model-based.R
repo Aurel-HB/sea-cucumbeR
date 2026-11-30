@@ -517,6 +517,161 @@ ggplot(compare_models,aes(x = date, y = biomass,colour = methods))+
   labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
   theme_bw()
 
-###-###-###-###-###-###-### - ###
-# Appendix 2  ####
-###-###-###-###-###-###-### - ###
+###-###-###-###-###-### - ###
+# Appendix 2 Meshing ####
+###-###-###-###-###-### - ###
+
+## Creation of the meshes ####
+bnd <- fm_nonconvex_hull(cbind(grid_proj$X, grid_proj$Y),
+                                 convex = -0.04, method = "fm", format = "fm")
+bnd2 =  fm_nonconvex_hull(cbind(grid_proj$X, grid_proj$Y),
+                                 convex = -0.15, method = "fm", format = "fm")
+
+mesh_tot_2 <- fm_mesh_2d(
+  loc = as.matrix(data_estimate[,c("X","Y")]),
+  boundary = list(bnd,bnd2),
+  cutoff = 1, # minimum triangle edge length
+  max.edge = c(3*1, 20*1), # inner and outer max triangle lengths
+)
+
+mesh_tot_3 <- fm_mesh_2d(
+  loc = as.matrix(data_estimate[,c("X","Y")]),
+  boundary = list(bnd,bnd2),
+  cutoff = 3, # minimum triangle edge length
+  max.edge = c(3*3, 20*3), # inner and outer max triangle lengths
+)
+
+
+mesh_2021_2 <- make_mesh(data_estimate %>% filter(year==2021),
+                       c("X", "Y"), mesh = mesh_tot_2)
+mesh_2022_2 <- make_mesh(data_estimate %>% filter(year==2022),
+                       c("X", "Y"), mesh = mesh_tot_2)
+mesh_2023_2 <- make_mesh(data_estimate %>% filter(year==2023),
+                       c("X", "Y"), mesh = mesh_tot_2)
+mesh_2025_2 <- make_mesh(data_estimate %>% filter(year==2025),
+                       c("X", "Y"), mesh = mesh_tot_2)
+
+mesh_2021_3 <- make_mesh(data_estimate %>% filter(year==2021),
+                         c("X", "Y"), mesh = mesh_tot_3)
+mesh_2022_3 <- make_mesh(data_estimate %>% filter(year==2022),
+                         c("X", "Y"), mesh = mesh_tot_3)
+mesh_2023_3 <- make_mesh(data_estimate %>% filter(year==2023),
+                         c("X", "Y"), mesh = mesh_tot_3)
+mesh_2025_3 <- make_mesh(data_estimate %>% filter(year==2025),
+                         c("X", "Y"), mesh = mesh_tot_3)
+
+## Write and fit the models ####
+# models mesh 2
+fit_2021_2 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2021),
+  mesh = mesh_2021_2,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2022_2 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2022),
+  mesh = mesh_2022_2,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2023_2 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2023),
+  mesh = mesh_2023_2,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2025_2 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2025),
+  mesh = mesh_2025_2,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+# models mesh 3
+fit_2021_3 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2021),
+  mesh = mesh_2021_3,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2022_3 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2022),
+  mesh = mesh_2022_3,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2023_3 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2023),
+  mesh = mesh_2023_3,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+fit_2025_3 <- sdmTMB(
+  density.t_km2 ~ 1,
+  data = data_estimate %>% filter(year==2025),
+  mesh = mesh_2025_3,
+  family = Gamma(link = "log"),
+  spatial = "on")
+
+## Check and validate the models ####
+sanity(fit_2021_2)
+sanity(fit_2022_2)
+sanity(fit_2023_2)
+sanity(fit_2025_2)
+sanity(fit_2021_3)
+sanity(fit_2022_3)
+sanity(fit_2023_3)
+sanity(fit_2025_3)
+
+# check quantile residuals
+for (fit in list(fit_2021_2,
+                   fit_2022_2,
+                   fit_2023_2,
+                   fit_2025_2,
+                   fit_2021_3,
+                   fit_2022_3,
+                   fit_2023_3,
+                   fit_2025_3
+                   )){
+  # randomized quantile residuals
+  qqnorm(residuals(fit))
+  qqline(residuals(fit))
+}
+
+## Extract and show the biomass estimation ####
+mod_result_tot <- data.frame()
+for (i in  (1:8)){
+  fit <- list(fit_2021_2,
+              fit_2022_2,
+              fit_2023_2,
+              fit_2025_2,
+              fit_2021_3,
+              fit_2022_3,
+              fit_2023_3,
+              fit_2025_3)[[i]]
+  year <- c(2021,2022,2023,2025,2021,2022,2023,2025)[i]
+  p_sdm <- predict(fit, newdata = grid_proj, return_tmb_object = TRUE,
+                   se_fit = TRUE)
+  index <- get_index(p_sdm, area = 0.25, bias_correct = TRUE)
+  mod_result_tot <- rbind(mod_result_tot,index)
+}
+mod_result_tot$`_sdmTMB_time`<- c(2021.2,2022.2,2023.2,2025.2,
+                                  2021.4,2022.4,2023.4,2025.4)
+mod_result_tot$mesh <- c(rep(2,4),rep(3,4))
+
+mod_result$mesh <- rep(1,4)
+mod_result_tot <- rbind(mod_result,mod_result_tot)
+names(mod_result_tot)[1] <- "date"
+
+# show the index result
+ggplot(mod_result_tot, aes(x = date, y = est, colour = mesh))+
+  geom_point(show.legend = T)+
+  geom_errorbar(aes( ymin = lwr, ymax = upr), width = 0.2, show.legend = F)+
+  labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
+  theme_bw()
