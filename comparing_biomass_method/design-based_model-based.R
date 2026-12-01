@@ -511,8 +511,9 @@ for (i in 1:nrow(compare_models)){
 }
 rm(data)
 
-ggplot(compare_models,aes(x = date, y = biomass,colour = methods))+
+ggplot(compare_models,aes(x = date, y = biomass, colour = methods))+
   geom_point(show.legend = T)+
+  scale_color_manual(values = c("#00bfc4","#f8766d"))+
   geom_errorbar(aes( ymin = lwr, ymax = upr), width = 0.2,show.legend = F)+
   labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
   theme_bw()
@@ -668,10 +669,12 @@ mod_result_tot$mesh <- c(rep(2,4),rep(3,4))
 mod_result$mesh <- rep(1,4)
 mod_result_tot <- rbind(mod_result,mod_result_tot)
 names(mod_result_tot)[1] <- "date"
+mod_result_tot$mesh <- as.factor(mod_result_tot$mesh)
 
 # show the index result
 ggplot(mod_result_tot, aes(x = date, y = est, colour = mesh))+
   geom_point(show.legend = T)+
+  scale_color_manual(values = c("#574bff99","#3930b299","#1e195bbb"))+
   geom_errorbar(aes( ymin = lwr, ymax = upr), width = 0.2, show.legend = F)+
   labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
   theme_bw()

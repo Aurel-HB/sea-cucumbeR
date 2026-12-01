@@ -5,3 +5,6 @@ output: html_document
 
 In this part we explore the data from the survey HOLOSPMTV.
 We test different techniques to evaluate the total biomass of Cucumaria frondosa.
+
+The design-based_model-based file is the compilation of a work to compare the
+total biomass estimation with different methods.
