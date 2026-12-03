@@ -674,7 +674,7 @@ mod_result_tot$mesh <- as.factor(mod_result_tot$mesh)
 # show the index result
 ggplot(mod_result_tot, aes(x = date, y = est, colour = mesh))+
   geom_point(show.legend = T)+
-  scale_color_manual(values = c("#574bff99","#3930b299","#1e195bbb"))+
+  scale_color_manual(values = c("#00bfc4","#3930b299","#1e195bbb"))+
   geom_errorbar(aes( ymin = lwr, ymax = upr), width = 0.2, show.legend = F)+
   labs(x = "", y = "Biomass (tonnes)", title = "Biomass from survey")+
   theme_bw()
