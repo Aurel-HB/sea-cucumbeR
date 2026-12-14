@@ -308,6 +308,9 @@ LWPP_model_caract <- LWPP_model_caract %>%
 
 print(nrow(LWPP_model_caract %>% filter(residual_check==TRUE)))
 
+#saveRDS(LWPP_model_caract, paste(
+#  here(),"/point_process/Data/LWPP_model_caract.rds", sep=""))
+
 ## Comparison IHP vs LWPP ####
 IHP_LWPP_caract <- merge(LWPP_model_caract %>% filter(residual_check==TRUE),
                          ihP_model_caract, by.x = "stn", by.y = "stn")
@@ -397,4 +400,6 @@ for (i in 1:nrow(select_step_2)){
   }
 }
 rm(stn,STN,i,data)
+
+## Comparison IHP vs LGCP vs LWPP ####
 
