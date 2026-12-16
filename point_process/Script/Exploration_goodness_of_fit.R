@@ -17,6 +17,7 @@
 library(spatstat)
 library(GET)
 library(here)
+library(future.apply)
 
 ### ### ### ###
 #Load data ####
@@ -27,6 +28,9 @@ list_PPP <- readRDS(paste(
 
 process_list <- readRDS(paste(
   here(),"/point_process/Output/process_list.rds",sep=""))
+
+goodness_of_fit <- readRDS(paste(
+  here(),"/point_process/Output/goodness_of_fit.rds",sep=""))
 
 ### ### ### ### ###
 #Prepare data  ####
@@ -135,6 +139,19 @@ gof_refit <- function(fit, X0, refit, model, nsim = 299, sigma = 0.05,
   
   obs <- one(X0, fit)
   Xsim  <- simulate(fit, nsim = nsim)
+ 
+  # parallelization
+  #plan(multisession, workers = parallel::detectCores() - 1)
+  #
+  #out <- future_lapply(seq_len(nsim), function(i) {
+  #  tryCatch({
+  #    fi <- refit(Xsim[[i]], fit, model)
+  #    if (is.null(fi)) NULL else one(Xsim[[i]], fi)
+  #  }, error = function(e) NULL)
+  #}, future.seed = TRUE)
+  #
+  #out <- out[!vapply(out, is.null, logical(1))]
+  #plan(sequential)
   
   out <- vector("list", nsim)
   for (i in seq_len(nsim)) {
@@ -207,6 +224,11 @@ for (name in names(ihP_LGCP_process_list)){
   goodness_of_fit[[name]] <- res
 }
  # pb at stn 127
+
+# param test by hand
+nsim = 299; sigma = 0.05;
+type = "pearson"; rmax_L = 0.1; rmax_J = 0.05;
+nr = 513; seed = 1
 
 ## X0 is your observed pattern
 # res_ihP   <- gof_refit(fit_ihP,   X0, refit_ihP,   nsim = 299)
