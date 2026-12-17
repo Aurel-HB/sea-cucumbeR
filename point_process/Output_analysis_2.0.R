@@ -28,25 +28,30 @@ list_PPP <- readRDS(paste(
 scoring_tot <- readRDS(paste(
   here(),"/point_process/Output/scoring_tot.rds",sep=""))
 
-residual_tot <- readRDS(paste(
-  here(),"/point_process/Output/residual_tot.rds",sep=""))
-
-smoothed_residuals_raw <- readRDS(
-  paste(here(),"/point_process/Output/smoothed_residuals.rds",sep=""))
-
 process_list <- readRDS(paste(
   here(),"/point_process/Output/process_list.rds",sep=""))
 
-nsim_valid_LGCP <- readRDS(paste(
-  here(),"/point_process/Output/nsim_valid_LGCP.rds",sep=""))
+Result_goodness_fit <- readRDS(paste(
+  here(),"/point_process/Output/Result_goodness_fit.rds",sep=""))
 
 ### ### ### ### ### ###
 # Prepare data ####
 ### ### ### ### ### ###
-metrics <- scoring_tot %>% 
-  mutate(cor.coef = as.numeric(residual_tot$cor.coef)) %>%
-  mutate(lm.coef = as.numeric(residual_tot$lm.coef)) %>%
-  mutate(p_value_envelope = as.numeric(residual_tot$p_value_envelope))
+all_results <- Result_goodness_fit %>%
+  group_by(model) %>%
+  mutate(p_adj = p.adjust(p_combined, method = "holm")) %>%   # across stations
+  ungroup() %>%
+  mutate(verdict = case_when(
+    is.na(p_combined)     ~ "not tested",
+    failure_rate > 0.2    ~ "unreliable (many failed sims)",
+    p_combined < 0.05     ~ "rejected",
+    TRUE                  ~ "not rejected"))
+
+scoring_tot$model[grep("ihP", scoring_tot$model)] <- "IHP"
+scoring_tot$model[grep("lwppp", scoring_tot$model)] <- "LWPP"
+names(all_results)[1] <- "STN"
+
+all_results <- merge(all_results,scoring_tot,by=c("STN","model"))
 
 plot_PPP <- function(PPP){
   ggplot(data = data.frame(V1 = as.numeric(PPP$x),
@@ -81,7 +86,7 @@ for (i in 1:length(ihP_process_list)){
                             data.frame(
                               stn = substr(names(ihP_process_list[i]),start = 9,
                                            stop = 11),
-                              model = "ihP",
+                              model = "IHP",
                               formula = deparse(
                                 ihP_process_list[[i]][["trend"]][[2]])
                             )
@@ -89,14 +94,12 @@ for (i in 1:length(ihP_process_list)){
 }
 rm(i)
 
-ihP_model_caract <- merge(ihP_model_caract, metrics %>% filter(model == "ihP"),
+ihP_model_caract <- merge(ihP_model_caract, all_results %>% filter(model == "IHP"),
                           by.x = c("stn","model"), by.y = c("STN","model"))
 
-# check station that not pass the envelope test
-ihP_model_caract <- ihP_model_caract %>% 
-  mutate(residual_check = ifelse(p_value_envelope > 0.025, FALSE, TRUE))
+# check station that not pass the goodness of fit test
 
-print(nrow(ihP_model_caract %>% filter(residual_check==TRUE)))
+print(nrow(ihP_model_caract %>% filter(verdict=="not rejected")))
 print(ihP_model_caract %>% filter(formula=="1"))
 
 
@@ -148,23 +151,19 @@ for (i in 1:length(LGCP_process_list)){
                  names(LGCP_process_list[i])
                ))
 }
+
+for (i in 1:nrow(LGCP_model_caract)){
+  LGCP_model_caract$pattern[i] <- substr(LGCP_model_caract$pattern[i],10,12)
+}
 rm(i)
+names(LGCP_model_caract)[1] <- "stn"
 
-LGCP_model_caract <- cbind(LGCP_model_caract, metrics %>% filter(model == "LGCP"))
+LGCP_model_caract <- merge(LGCP_model_caract, all_results %>% filter(model == "LGCP"),
+                           by.x = c("stn"), by.y = c("STN"))
 
-# check station that not pass the envelope test
-# as some simulations have not be taking account for LGCP,
-# we adapt the p_value filter to this particular case
-nsim_valid_LGCP$test_value <- 1/(nsim_valid_LGCP$nsim_valid+1)
-residual_LGCP <- residual_LGCP %>% filter(p_value_envelope <= test_value)
+# check station that not pass the goodness of fit test
 
-LGCP_model_caract <- merge(LGCP_model_caract, nsim_valid_LGCP,
-                            by.x = "STN", by.y = "stn")
-
-LGCP_model_caract <- LGCP_model_caract %>% 
-  mutate(residual_check = ifelse(p_value_envelope > test_value, FALSE, TRUE))
-
-print(LGCP_model_caract$STN[LGCP_model_caract$residual_check==TRUE])
+print(LGCP_model_caract$stn[LGCP_model_caract$verdict=="not rejected"])
 
 # check the variance and scale parameter to detect impossible numeric value
 # when var~0 = the LGCP degenerates into a simple Poisson process
@@ -181,22 +180,22 @@ for (i in 1:nrow(LGCP_model_caract)){
 }
 
 LGCP_good_fit <- LGCP_model_caract %>% 
-  filter(field_check==TRUE) %>% filter(residual_check==TRUE)
+  filter(field_check==TRUE) %>% filter(verdict=="not rejected")
 
 ## Comparison IHP vs LGCP ####
-IHP_LGCP_caract <- merge(LGCP_good_fit,ihP_model_caract, by.x = "STN", by.y = "stn")
+IHP_LGCP_caract <- merge(LGCP_good_fit,ihP_model_caract, by="stn")
 
 select_step_1 <- data.frame(
-  STN = unique(IHP_LGCP_caract$STN),
+  STN = unique(IHP_LGCP_caract$stn),
   lambda_score = NA,
   K_score = NA,
-  cor.coef = NA,
-  lm.coef = NA
+  LGCP_verdict = NA,
+  IHP_verdict = NA
 )
 
 for (i in 1:nrow(select_step_1)){
-  stn <- select_step_1$STN[i]
-  data <- IHP_LGCP_caract %>% filter(STN == stn)
+  STN <- select_step_1$STN[i]
+  data <- IHP_LGCP_caract %>% filter(stn == STN)
   
   if(data$lambda_score.x < data$lambda_score.y){
     select_step_1$lambda_score[i] <- "LGCP"
@@ -209,30 +208,10 @@ for (i in 1:nrow(select_step_1)){
   } else {
     select_step_1$K_score[i] <- "IHP"
   }
-  
-  if (data$residual_check.y == TRUE){
-    if(abs(1-data$cor.coef.x) < abs(1-data$cor.coef.y)){
-      select_step_1$cor.coef[i] <- "LGCP"
-    } else {
-      select_step_1$cor.coef[i] <- "IHP"
-    }
-    
-    if(abs(1-data$lm.coef.x) < abs(1-data$lm.coef.y)){
-      select_step_1$lm.coef[i] <- "LGCP"
-    } else {
-      select_step_1$lm.coef[i] <- "IHP"
-    }  
-  } else {
-    select_step_1$cor.coef[i] <- "LGCP"
-    select_step_1$lm.coef[i] <- "LGCP"
-  }
-
-  
+  select_step_1$LGCP_verdict[i] = data$verdict.x
+  select_step_1$IHP_verdict[i] = data$verdict.y
 }
-
-select_step_1 <- select_step_1 %>% 
-  mutate(residual = ifelse(lm.coef==cor.coef, lm.coef, NA)) %>%
-  select(STN,lambda_score,K_score,residual)
+rm(STN, data,i)
 
 ### Select one model per station ####
 select_step_1$selected_model <- NA
@@ -263,14 +242,8 @@ for (i in 1:nrow(select_step_1)){
 rm(data,i,j,IHP,LGCP)
 
 # correction if IHP chosen with bad residual
-for (i in 1:nrow(select_step_1)){
-  stn <- select_step_1$STN[i]
-  data <- IHP_LGCP_caract %>% filter(STN==stn)
-  if (data$residual_check.y == FALSE){
-    select_step_1$selected_model[i] <- "LGCP"
-  }
-}
-rm(stn,STN,i,data)
+select_step_1 <- select_step_1 %>%
+  mutate(selected_model=ifelse(IHP_verdict!="not rejected","LGCP",selected_model))
 
 
 ### ### ###
@@ -299,28 +272,27 @@ for (i in 1:length(LWPP_process_list)){
 }
 rm(i)
 
-LWPP_model_caract <- merge(LWPP_model_caract, metrics %>% filter(model == "lwppp"),
-                          by.x = c("stn"), by.y = c("STN"))
+LWPP_model_caract <- merge(LWPP_model_caract, all_results %>%
+                              filter(model == "LWPP"),
+                          by.x = c("stn","model"), by.y = c("STN","model"))
 
 # check station that not pass the envelope test
-LWPP_model_caract <- LWPP_model_caract %>% 
-  mutate(residual_check = ifelse(p_value_envelope > 0.025, FALSE, TRUE))
 
-print(nrow(LWPP_model_caract %>% filter(residual_check==TRUE)))
+print(nrow(LWPP_model_caract %>% filter(verdict=="not rejected")))
 
 #saveRDS(LWPP_model_caract, paste(
 #  here(),"/point_process/Data/LWPP_model_caract.rds", sep=""))
 
 ## Comparison IHP vs LWPP ####
-IHP_LWPP_caract <- merge(LWPP_model_caract %>% filter(residual_check==TRUE),
+IHP_LWPP_caract <- merge(LWPP_model_caract %>% filter(verdict=="not rejected"),
                          ihP_model_caract, by.x = "stn", by.y = "stn")
 
 select_step_2 <- data.frame(
   STN = unique(IHP_LWPP_caract$stn),
   lambda_score = NA,
   K_score = NA,
-  cor.coef = NA,
-  lm.coef = NA
+  LWPP_verdict = NA,
+  IHP_verdict = NA
 )
 
 for (i in 1:nrow(select_step_2)){
@@ -338,30 +310,11 @@ for (i in 1:nrow(select_step_2)){
   } else {
     select_step_2$K_score[i] <- "IHP"
   }
-  
-  if (data$residual_check.y == TRUE){
-    if(abs(1-data$cor.coef.x) < abs(1-data$cor.coef.y)){
-      select_step_2$cor.coef[i] <- "LWPP"
-    } else {
-      select_step_2$cor.coef[i] <- "IHP"
-    }
-    
-    if(abs(1-data$lm.coef.x) < abs(1-data$lm.coef.y)){
-      select_step_2$lm.coef[i] <- "LWPP"
-    } else {
-      select_step_2$lm.coef[i] <- "IHP"
-    }  
-  } else {
-    select_step_2$cor.coef[i] <- "LWPP"
-    select_step_2$lm.coef[i] <- "LWPP"
-  }
-  
+  select_step_2$LWPP_verdict[i] = data$verdict.x
+  select_step_2$IHP_verdict[i] = data$verdict.y
   
 }
-
-select_step_2 <- select_step_2 %>% 
-  mutate(residual = ifelse(lm.coef==cor.coef, lm.coef, "ex_aequo")) %>%
-  select(STN,lambda_score,K_score,residual)
+rm(STN, data,i)
 
 ### Select one model per station ####
 select_step_2$selected_model <- NA
@@ -392,14 +345,127 @@ for (i in 1:nrow(select_step_2)){
 rm(data,i,j,IHP,LWPP)
 
 # correction if IHP chosen with bad residuals
-for (i in 1:nrow(select_step_2)){
-  STN <- select_step_2$STN[i]
-  data <- IHP_LWPP_caract %>% filter(stn==STN)
-  if (data$residual_check.y == FALSE){
-    select_step_2$selected_model[i] <- "LWPP"
-  }
-}
-rm(stn,STN,i,data)
+select_step_2 <- select_step_2 %>%
+  mutate(selected_model=ifelse(IHP_verdict!="not rejected","LWPP",selected_model))
 
 ## Comparison IHP vs LGCP vs LWPP ####
+comparison_3 <- all_results %>% filter(
+  STN %in% intersect(select_step_1$stn,select_step_2$STN)) %>%
+  filter(verdict=="not rejected")
 
+select_step_3 <- data.frame(
+  STN = unique(comparison_3$STN),
+  lambda_score = NA,
+  K_score = NA
+)
+
+for (i in 1:nrow(select_step_3)){
+  stn <- select_step_3$STN[i]
+  data <- comparison_3 %>% filter(STN == stn)
+  
+  L_min <- min(data$lambda_score)
+  K_min <- min(data$K_score)
+  
+  select_step_3$lambda_score[i] <- data$model[data$lambda_score==L_min]
+  select_step_3$K_score[i] <- data$model[data$K_score==K_min]
+  
+}
+rm(i, K_min, L_min, data, stn)
+
+### Select one model per station ####
+select_step_3$selected_model <- NA
+for (i in 1:nrow(select_step_3)){
+  IHP <- 0
+  LGCP <- 0
+  LWPP <- 0
+  for (j in 2:4){
+    if(!is.na(select_step_3[i,j])){
+      if(select_step_3[i,j]=="IHP"){
+        IHP <-IHP + 1
+      }
+      if(select_step_3[i,j]=="LGCP"){
+        LGCP <-LGCP + 1
+      }
+      if(select_step_3[i,j]=="LWPP"){
+        LWPP <-LWPP + 1
+      }
+    }
+  }
+  data <- data.frame(
+    model = c("IHP","LGCP","LWPP"),
+    occurence = c(IHP,LGCP,LWPP)
+  )
+  if (max(data$occurence)==1){
+    select_step_3$selected_model[i] <- "equality"
+  } else {
+    select_step_3$selected_model[i] <- data$model[
+      data$occurence==max(data$occurence)]
+  }
+}
+rm(data,i,j,IHP,LWPP, LGCP)
+
+### ### ### ###
+#Result  ####
+### ### ### ###
+
+## Select a result for each station ####
+select_final <- data.frame(
+  STN = names(list_PPP),
+  selected_model = NA
+)
+
+for (i in 1:nrow(select_final)){
+  stn <-select_final$STN[i]
+  if(stn %in% select_step_3$STN){
+    select_final$selected_model[i] <- select_step_3$selected_model[
+      select_step_3$STN==stn
+    ]
+  } else if(stn %in% select_step_2$STN){
+    select_final$selected_model[i] <- select_step_2$selected_model[
+      select_step_2$STN==stn
+    ]
+  } else if(stn %in% select_step_1$STN){
+    select_final$selected_model[i] <- select_step_1$selected_model[
+      select_step_1$STN==stn
+    ]
+  } else {
+    verdict <- ihP_model_caract$verdict[ihP_model_caract$stn==stn]
+    if (verdict == "not rejected"){
+      select_final$selected_model[i] <- "IHP"
+    } else {
+      select_final$selected_model[i] <- "No model"
+    }
+  }
+  
+}
+
+## Map the result ####
+# load an prepare data
+data_2025 <- readRDS(
+  paste(here(),"/process_spatiotemp_data/Data/processed/data_abun_tot.rds",
+        sep = "")
+)
+data_2025 <- data_2025 %>% filter(year==2025) %>% select(station,X,Y,geometry)
+data_map <- merge(data_2025,select_final,by.x="station",by.y="STN")
+
+
+calcul_area <- readRDS(paste(here(),
+                             "/workshop_spatiotemp/Data/study_calcul_area.rds",
+                             sep=""))
+
+ggplot(data_map)+
+  geom_sf(aes(color=selected_model), size = 5)+
+  scale_color_brewer("selected_model", type = "qua", palette = "Dark2")+
+  geom_sf(data=calcul_area, fill = "#11111111")+
+  theme(aspect.ratio = 2,
+        legend.title = element_blank(),
+        title = element_text(color = "black",face = "bold"),
+        plot.title = element_text( size = 12, hjust = 0.5),
+        plot.subtitle = element_text(size = 8,hjust = 0.5),
+        panel.border = element_blank(),
+        panel.grid.major = element_line(linewidth = 0.25, linetype = 'solid',
+                                        colour = "white"),
+        panel.background = element_rect(fill = "lightblue"),
+        panel.grid.minor = element_line(linewidth = 0.25, linetype = 'solid',
+                                        colour = "white"))+
+  labs(title = "Model chosen by station")
