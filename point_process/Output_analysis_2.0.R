@@ -80,9 +80,9 @@ for (name in names(process_list)){
 rm(name)
 
 
-ihP_model_caract <- data.frame()
+IHP_model_caract <- data.frame()
 for (i in 1:length(ihP_process_list)){
-  ihP_model_caract <- rbind(ihP_model_caract,
+  IHP_model_caract <- rbind(IHP_model_caract,
                             data.frame(
                               stn = substr(names(ihP_process_list[i]),start = 9,
                                            stop = 11),
@@ -94,13 +94,13 @@ for (i in 1:length(ihP_process_list)){
 }
 rm(i)
 
-ihP_model_caract <- merge(ihP_model_caract, all_results %>% filter(model == "IHP"),
+IHP_model_caract <- merge(IHP_model_caract, all_results %>% filter(model == "IHP"),
                           by.x = c("stn","model"), by.y = c("STN","model"))
 
 # check station that not pass the goodness of fit test
 
-print(nrow(ihP_model_caract %>% filter(verdict=="not rejected")))
-print(ihP_model_caract %>% filter(formula=="1"))
+print(nrow(IHP_model_caract %>% filter(verdict=="not rejected")))
+print(IHP_model_caract %>% filter(formula=="1"))
 
 
 ### ### ###
@@ -183,7 +183,7 @@ LGCP_good_fit <- LGCP_model_caract %>%
   filter(field_check==TRUE) %>% filter(verdict=="not rejected")
 
 ## Comparison IHP vs LGCP ####
-IHP_LGCP_caract <- merge(LGCP_good_fit,ihP_model_caract, by="stn")
+IHP_LGCP_caract <- merge(LGCP_good_fit,IHP_model_caract, by="stn")
 
 select_step_1 <- data.frame(
   STN = unique(IHP_LGCP_caract$stn),
@@ -285,7 +285,7 @@ print(nrow(LWPP_model_caract %>% filter(verdict=="not rejected")))
 
 ## Comparison IHP vs LWPP ####
 IHP_LWPP_caract <- merge(LWPP_model_caract %>% filter(verdict=="not rejected"),
-                         ihP_model_caract, by.x = "stn", by.y = "stn")
+                         IHP_model_caract, by.x = "stn", by.y = "stn")
 
 select_step_2 <- data.frame(
   STN = unique(IHP_LWPP_caract$stn),
@@ -429,7 +429,7 @@ for (i in 1:nrow(select_final)){
       select_step_1$STN==stn
     ]
   } else {
-    verdict <- ihP_model_caract$verdict[ihP_model_caract$stn==stn]
+    verdict <- IHP_model_caract$verdict[IHP_model_caract$stn==stn]
     if (verdict == "not rejected"){
       select_final$selected_model[i] <- "IHP"
     } else {
@@ -453,9 +453,13 @@ calcul_area <- readRDS(paste(here(),
                              "/workshop_spatiotemp/Data/study_calcul_area.rds",
                              sep=""))
 
+pal <- c("#332288", "#D55E00", "#117733", "#882255", "#111111")
+
 ggplot(data_map)+
-  geom_sf(aes(color=selected_model), size = 5)+
-  scale_color_brewer("selected_model", type = "qua", palette = "Dark2")+
+  geom_sf(aes(color=selected_model, shape=selected_model), size = 5)+
+  #scale_color_brewer("selected_model", type = "qua", palette = "Dark2")+
+  scale_color_manual(values = pal) +
+  scale_shape_manual(values = c(15,17,18,19,20))+
   geom_sf(data=calcul_area, fill = "#11111111")+
   theme(aspect.ratio = 2,
         legend.title = element_blank(),
@@ -469,3 +473,75 @@ ggplot(data_map)+
         panel.grid.minor = element_line(linewidth = 0.25, linetype = 'solid',
                                         colour = "white"))+
   labs(title = "Model chosen by station")
+
+## Show result per model ####
+### IHP ####
+IHP_model_caract$polynom <- NA
+for (i in 1:nrow(IHP_model_caract)){
+  formula <- IHP_model_caract$formula[i]
+  Y <- grepl("y", formula)
+  X <- grepl("x", formula)
+  if(Y && X){
+    IHP_model_caract$polynom[i] <- "polynom(x,y)"
+  } else if(Y) {
+    IHP_model_caract$polynom[i] <- "polynom(y)"
+  } else if(X) {
+    IHP_model_caract$polynom[i] <- "polynom(x)"
+  }else{
+    IHP_model_caract$polynom[i] <- "homogeneous"
+  }
+}
+rm(i,formula,Y,X)
+
+ggplot(IHP_model_caract, 
+       aes(reorder(polynom, polynom, function(x) -length(x))))+
+  geom_bar(fill = "#225599")+
+  ylab("Number of station")+
+  xlab("Intensity formulation")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank()
+  )#540 222
+
+ggplot(IHP_model_caract, 
+       aes(reorder(verdict, verdict, function(x) -length(x))))+
+  geom_bar(fill = "#225599")+
+  ylab("Number of station")+
+  xlab("Goodness of fit verdict")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank()
+  )#700 222
+
+ggplot(IHP_model_caract, aes(x = polynom, fill = verdict)) + 
+  geom_bar(position = "fill")
+
+### LGCP ####
+ggplot(LGCP_model_caract,
+       aes(reorder(verdict, verdict, function(x) -length(x))))+
+  geom_bar(fill = "#225599")+
+  ylab("Number of station")+
+  xlab("Goodness of fit verdict")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank()
+  )
+
+ggplot(LGCP_good_fit, aes(x = scale)) +
+  geom_histogram(binwidth = 3, boundary = 0, color = "gray",fill = "#225599") +
+  scale_x_continuous(
+    breaks = seq(0, max(LGCP_good_fit$scale, na.rm = TRUE) + 3, by = 3))+
+  ylab("Number of station")+
+  xlab("Scale of the Matern (in meter)")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank()
+  )
