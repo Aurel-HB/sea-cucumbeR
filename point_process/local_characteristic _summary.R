@@ -22,7 +22,7 @@ LWPP_model_caract <- readRDS(paste(
 ### ### ### ### ###
 list_PPP_LWPP <- list()
 for (i in 1:nrow(LWPP_model_caract)){
-  if (LWPP_model_caract$residual_check[i]==TRUE){
+  if (LWPP_model_caract$verdict[i]=="not rejected"){
     stn <- LWPP_model_caract$stn[i]
     list_PPP_LWPP[[stn]] <- list_PPP[[stn]]
   }
@@ -32,8 +32,10 @@ for (i in 1:nrow(LWPP_model_caract)){
 #Show result  ####
 ### ### ### ### ###
 ggplot_local <- list()
-for (name in names(list_PPP_LWPP)){
-  PPP <- list_PPP_LWPP[[name]]
+#for (name in names(list_PPP_LWPP)){
+#  PPP <- list_PPP_LWPP[[name]]
+for (name in names(list_PPP)){
+    PPP <- list_PPP[[name]]
   # Extract the local summary as for the LWPP model
   ## 2) calculate the local version of the K-function
   localKfunction <- localK(PPP, verbose = TRUE)
@@ -59,8 +61,8 @@ for (name in names(list_PPP_LWPP)){
   
   n <- 50  
   
-  col_neg <- colorRampPalette(c("red4", "white"))(n/2)
-  col_pos <- colorRampPalette(c("white", "blue4"))(n/2)
+  col_neg <- colorRampPalette(c("red4", "gray90"))(n/2)
+  col_pos <- colorRampPalette(c("gray90", "blue4"))(n/2)
   col_palette <- c(col_neg, col_pos)
   
   breaks <- seq(zlim[1], zlim[2], length.out = n + 1)
@@ -73,6 +75,7 @@ for (name in names(list_PPP_LWPP)){
                                                    name = rep("PPP",PPP$n)))+
                             geom_point(aes(x=V1,y=V2),color=z_col1)+
                             ylab("")+xlab("")+
+                            theme_minimal()+
                             theme(#axis.ticks = element_blank(),
                               #axis.text = element_blank()
                             )
@@ -85,3 +88,5 @@ rm(pp1,z,max_dev,zlim,n,col_neg,col_pos,col_palette,breaks,z_col1,name,PPP,
 #  plot(ggplot_local[[i]])
 #}
 # show 135 and 174
+#plot(ggplot_local[["135"]])
+# 239 x 614

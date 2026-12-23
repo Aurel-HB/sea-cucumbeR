@@ -2,9 +2,9 @@
 # it used the chapter 2 of Spatial Point Process from Baddeley 2015 to test 
 # if the distribution of the sea cucumber follow complete randomness
 
-#############
-#load packages
-#############
+### ### ### ### ###  
+#load packages ####
+### ### ### ### ### 
 library(here)
 library(sf)
 library(spatstat)
@@ -16,9 +16,9 @@ library(factoextra)
 library(cluster)
 library(NbClust)
 
-#############
-#load data
-#############
+### ### ### ###  
+#load data ####
+### ### ### ###  
 
 list_PPP <- readRDS(paste(
   here(),"/via3_data_exploration/Data/processed/list_PPP_tuyau_2025.rds",
@@ -42,9 +42,9 @@ list_PPP_epsg4467 <- readRDS(paste(here(),
 data_position_epsg4467 <- readRDS(paste(here(),
                     "/point_process/Data/data_position_2025_epsg4467.rds",sep=""))
 
-########################################
-# test of Complete Spatial Randomness
-########################################
+### ### ### ### ### ### ### ### ### ### ### 
+# test of Complete Spatial Randomness ####
+### ### ### ### ### ### ### ### ### ### ### 
 
 # homogeneity of the intensity -> Quadrat counting test of homogeneity
 # quadrat.test(point_pattern, nx,ny ) 
@@ -54,7 +54,8 @@ data_position_epsg4467 <- readRDS(paste(here(),
 # using the concept of correlation -> DCLF (Diggle-Cressie-Loosmore-Ford) test
 # based on the mean squared deviation between the empirical summary function and
 # the theoretical function over a range of distance values
-# significant if p-value < 1/(nsim+1)
+# significant if p-value <= alpha (e.g. 0.05 or 0.01)
+# smallest possible p-value = 1/(nsim+1) = 0.01 with nsim = 99
 
 # summary statistics based on the spacing between points in a point pattern
 # Hopkins-Skellam test of Complete Spatial Randomness
@@ -95,6 +96,93 @@ for (i in 1:nrow(CSR_PP_2025)) {
 
 
 # check the randomness ####
+CSR_PP_2025 <- CSR_PP_2025 %>% 
+  mutate(Verdict.Quadrat = "not rejected") %>% 
+  mutate(Verdict.DCLF = "not rejected") %>% 
+  mutate(Verdict.Hopkins = "not rejected")
+
+for (i in 1:nrow(CSR_PP_2025)){
+  
+  #DCLF
+  if (CSR_PP_2025$DCLF[i] <= 0.01){
+    CSR_PP_2025$Verdict.DCLF[i] <- "rejected"
+  }
+  
+  #Hopkins-skellam
+  m <- CSR_PP_2025$count[i]
+  Hopkins_lower <- qf(0.025, 2*m, 2*m)
+  Hopkins_upper <- qf(0.975, 2*m, 2*m)
+  if (CSR_PP_2025$Hopkins[i]<Hopkins_lower){
+    CSR_PP_2025$Verdict.Hopkins[i] <- "rejected"
+  }
+  if (CSR_PP_2025$Hopkins[i]>Hopkins_upper){
+    CSR_PP_2025$Verdict.Hopkins[i] <- "rejected"
+  }
+  
+  #Quadrat
+  if (CSR_PP_2025$Quadrat[i] < 0.05){#p-value 0.05/ problem if a few point(<50)
+    CSR_PP_2025$Verdict.Quadrat[i] <- "rejected"
+  }
+  if (CSR_PP_2025$count[i] < 50){
+    CSR_PP_2025$Verdict.Quadrat[i] <- "unreliable"
+  }
+}
+rm(m,Hopkins_lower, Hopkins_upper,i)
+
+
+pal2 <- c("not rejected"= "#225599",
+          "rejected"    = "#3377aa",
+          "unreliable"  = "#bbccee")
+
+ggplot(CSR_PP_2025,
+       aes(reorder(Verdict.Quadrat, Verdict.Quadrat, function(x) -length(x)),
+           fill=Verdict.Quadrat))+
+  geom_bar()+
+  scale_fill_manual(values=pal2)+
+  ylab("Number of station")+
+  xlab("Test H0: Complete Spatial Randomness")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
+  ) # 450 265
+
+ggplot(CSR_PP_2025,
+       aes(reorder(Verdict.DCLF, Verdict.DCLF, function(x) -length(x)),
+           fill=Verdict.DCLF))+
+  geom_bar()+
+  scale_fill_manual(values=pal2)+
+  ylab("Number of station")+
+  xlab("Test H0: Complete Spatial Randomness")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
+  )# 450 265
+
+ggplot(CSR_PP_2025,
+       aes(reorder(Verdict.Hopkins, Verdict.Hopkins, function(x) -length(x)),
+           fill=Verdict.Hopkins))+
+  geom_bar()+
+  scale_fill_manual(values=pal2)+
+  ylab("Number of station")+
+  xlab("Test H0: Complete Spatial Randomness")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
+  )
+
+
+
+
+# seek the station that are CSR ####
 Random_PP <- CSR_PP_2025 %>%
   filter(DCLF > 0.01)  #p-value 0.01
 
@@ -237,9 +325,9 @@ ggplot()+
 
 
 
-########################################
-# Show point patterns
-########################################
+### ### ### ### ### ### ### 
+# Show point patterns ####
+### ### ### ### ### ### ### 
 
 ggplot(data=data_position_epsg4467)+
   geom_point(aes(x=X,y=Y))+

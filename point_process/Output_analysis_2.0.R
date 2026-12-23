@@ -453,7 +453,11 @@ calcul_area <- readRDS(paste(here(),
                              "/workshop_spatiotemp/Data/study_calcul_area.rds",
                              sep=""))
 
-pal <- c("#332288", "#D55E00", "#117733", "#882255", "#111111")
+pal <- c("equality" = "#332288", 
+         "IHP" = "#D55E00", 
+         "LGCP" = "#117733", 
+         "LWPP" = "#882255", 
+         "No model" = "#111111")
 
 ggplot(data_map)+
   geom_sf(aes(color=selected_model, shape=selected_model), size = 5)+
@@ -505,16 +509,21 @@ ggplot(IHP_model_caract,
     panel.grid.minor = element_blank()
   )#540 222
 
+pal2 <- c("not rejected"                  = "#225599",
+          "rejected"                      = "#3377aa",
+          "unreliable (many failed sims)" = "#bbccee")
 ggplot(IHP_model_caract, 
-       aes(reorder(verdict, verdict, function(x) -length(x))))+
-  geom_bar(fill = "#225599")+
+       aes(reorder(verdict, verdict, function(x) -length(x)), fill=verdict))+
+  geom_bar()+
+  scale_fill_manual(values = pal2) +
   ylab("Number of station")+
   xlab("Goodness of fit verdict")+
   theme_minimal()+
   theme(
     axis.title = element_text(size = 14),
     axis.text = element_text(size = 14),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
   )#700 222
 
 ggplot(IHP_model_caract, aes(x = polynom, fill = verdict)) + 
@@ -522,15 +531,17 @@ ggplot(IHP_model_caract, aes(x = polynom, fill = verdict)) +
 
 ### LGCP ####
 ggplot(LGCP_model_caract,
-       aes(reorder(verdict, verdict, function(x) -length(x))))+
-  geom_bar(fill = "#225599")+
+       aes(reorder(verdict, verdict, function(x) -length(x)), fill=verdict))+
+  geom_bar()+
+  scale_fill_manual(values = pal2) +
   ylab("Number of station")+
   xlab("Goodness of fit verdict")+
   theme_minimal()+
   theme(
     axis.title = element_text(size = 14),
     axis.text = element_text(size = 14),
-    panel.grid.minor = element_blank()
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
   )
 
 ggplot(LGCP_good_fit, aes(x = scale)) +
@@ -544,4 +555,63 @@ ggplot(LGCP_good_fit, aes(x = scale)) +
     axis.title = element_text(size = 14),
     axis.text = element_text(size = 14),
     panel.grid.minor = element_blank()
+  )
+
+### LWPP ####
+ggplot(LWPP_model_caract,
+       aes(reorder(verdict, verdict, function(x) -length(x)), fill=verdict))+
+  geom_bar()+
+  scale_fill_manual(values = pal2) +
+  ylab("Number of station")+
+  xlab("Goodness of fit verdict")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
+  )
+
+## Show global result ####
+ggplot(select_final,
+       aes(reorder(selected_model, selected_model, function(x) -length(x)),
+           fill=selected_model))+
+  geom_bar()+
+  scale_fill_manual(values = pal) +
+  ylab("Number of station")+
+  xlab("Selected model")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
+  )
+
+select_final$small_patch <- "No proof"
+for (i in 1:nrow(select_final)){
+  if (select_final$selected_model[i]=="LWPP"){
+    select_final$small_patch[i] <- "True"
+  }
+  if (select_final$selected_model[i]=="LGCP"){
+    scale <- LGCP_model_caract$scale[grep(select_final$STN[i],
+                                          LGCP_model_caract$stn)]
+    if (scale < 1.5){
+      select_final$small_patch[i] <- "True"
+    }
+  }
+}
+
+ggplot(select_final,
+       aes(small_patch,
+           fill=small_patch))+
+  geom_bar(fill=c("#bbccee","#225599"))+
+  ylab("Number of station")+
+  xlab("Presence of local interactions")+
+  theme_minimal()+
+  theme(
+    axis.title = element_text(size = 14),
+    axis.text = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position = "none"
   )
